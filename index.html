@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10131d"><title>JerkOn — Reaction Arena</title>
+<meta name="theme-color" content="#10131d"><title>JerkOn — Stopwatch Arena</title>
 <style>
 :root{color-scheme:dark;--bg:#10131d;--panel:#191f2d;--muted:#98a3b8;--text:#f4f6fb;--accent:#9b8cff;--line:#2b3448;--green:#49df9a;--red:#ff637c}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#30345c 0,transparent 55%),var(--bg);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -15,7 +15,7 @@ button{border:0;border-radius:12px;padding:12px 17px;background:var(--accent);co
 </style>
 </head>
 <body><main>
-<header class="top"><div><div class="brand">Jerk<span>On</span></div><div class="sub">REACTION ARENA · HEAD-TO-HEAD</div></div><div class="row"><span id="userTag" class="pill">Not signed in</span><button id="logout" class="secondary hidden">Log out</button></div></header>
+<header class="top"><div><div class="brand">Jerk<span>On</span></div><div class="sub">STOPWATCH ARENA · HEAD-TO-HEAD</div></div><div class="row"><span id="userTag" class="pill">Not signed in</span><button id="logout" class="secondary hidden">Log out</button></div></header>
 <section id="authPanel" class="panel auth">
 <h2>Enter the arena</h2><p class="muted">Create an account or sign in to play online.</p>
 <input id="email" class="field" type="email" autocomplete="email" placeholder="Email">
@@ -27,9 +27,10 @@ button{border:0;border-radius:12px;padding:12px 17px;background:var(--accent);co
 <div class="grid">
 <div class="panel arena">
 <div class="row"><span class="pill">PUBLIC 1v1</span><span class="pill" id="matchStatus">READY</span></div>
-<h2 id="arenaTitle">Ready when you are?</h2><p id="arenaHint">Find an opponent and react as soon as the screen turns green.</p>
+<h2 id="arenaTitle">Ready when you are?</h2><p id="arenaHint">Find an opponent, then stop your stopwatch before they do.</p>
+<div id="stopwatchDisplay" style="font-size:clamp(42px,9vw,66px);font-weight:850;font-variant-numeric:tabular-nums;letter-spacing:-2px;margin:18px 0 24px">00:00.000</div>
 <button id="play" class="wide">FIND A MATCH</button>
-<button id="reactionButton" class="hidden">WAIT FOR GREEN</button>
+<button id="reactionButton" class="hidden">STOP</button>
 <div id="message" aria-live="polite"></div><button id="cancel" class="secondary hidden">Leave queue</button>
 </div>
 <div class="panel">
@@ -43,7 +44,7 @@ button{border:0;border-radius:12px;padding:12px 17px;background:var(--accent);co
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0';
 const supabase=createClient('https://whjdixuarllbivnphvsl.supabase.co','sb_publishable_evpoEUkHqnnFz3m--SHTTg_2dEB8Ovd');
 const $=id=>document.getElementById(id);
-let user=null, activeMatch=null, queueTimer=null, matchTimer=null, signalAt=0, submitted=false, phase='idle';
+let user=null, activeMatch=null, queueTimer=null, matchTimer=null, startAt=0, submitted=false, phase='idle';
 const say=(s)=>$('message').textContent=s;
 function showAuth(msg=''){ $('authPanel').classList.remove('hidden');$('game').classList.add('hidden');$('authMessage').textContent=msg; }
 function showGame(){ $('authPanel').classList.add('hidden');$('game').classList.remove('hidden');$('logout').classList.remove('hidden'); }
@@ -74,7 +75,7 @@ async function init(u){user=u;showGame();await refreshProfile();await leaderboar
 $('signup').onclick=enter;$('login').onclick=login;
 $('logout').onclick=async()=>{await stopQueue();await supabase.auth.signOut();user=null;activeMatch=null;$('logout').classList.add('hidden');$('userTag').textContent='Not signed in';showAuth('Signed out.');};
 $('saveName').onclick=async()=>{const name=$('newUsername').value.trim();if(!/^[a-zA-Z0-9_]{3,20}$/.test(name)){say('Use 3–20 letters, numbers or underscores.');return}const {error}=await supabase.from('profiles').update({username:name}).eq('id',user.id);say(error?error.message:'Username saved.');if(!error){$('userTag').textContent=name;await leaderboard();}};
-async function stopQueue(){if(queueTimer)clearInterval(queueTimer);queueTimer=null;if(user)await supabase.from('matchmaking_queue').delete().eq('user_id',user.id);phase='idle';$('cancel').classList.add('hidden');$('play').classList.remove('hidden');$('reactionButton').classList.add('hidden');}
+async function stopQueue(){if(queueTimer)clearInterval(queueTimer);queueTimer=null;if(matchTimer)clearInterval(matchTimer);matchTimer=null;if(user)await supabase.from('matchmaking_queue').delete().eq('user_id',user.id);phase='idle';$('cancel').classList.add('hidden');$('play').classList.remove('hidden');$('reactionButton').classList.add('hidden');}
 $('cancel').onclick=async()=>{await stopQueue();$('arenaTitle').textContent='Queue left';$('arenaHint').textContent='Find another opponent whenever you are ready.';say('You left matchmaking.');};
 async function findMatch(){
  $('play').disabled=true;$('play').textContent='SEARCHING…';$('cancel').classList.remove('hidden');$('arenaTitle').textContent='Finding an opponent';$('arenaHint').textContent='Keep this tab open. We will pair you with the next player.';say('Searching public matchmaking…');phase='queue';
@@ -92,13 +93,12 @@ async function loadMatch(){
  const {data,error}=await supabase.from('matches').select('*').eq('id',activeMatch).single();
  if(error){say('Could not load match. '+error.message);return}
  if(data.status==='active'){
-  if(phase==='countdown'||phase==='green'||phase==='submitted')return;
-  $('matchStatus').textContent='LIVE MATCH';$('arenaTitle').textContent='Get ready…';$('arenaHint').textContent='Wait for green. Tap as quickly as you can.';$('play').classList.add('hidden');$('reactionButton').classList.remove('hidden');
-  const hash=[...data.id].reduce((a,c)=>((a*31+c.charCodeAt(0))>>>0),7);
-  signalAt=new Date(data.created_at).getTime()+3500+(hash%2500);submitted=false;
-  phase='countdown';$('reactionButton').className='';$('reactionButton').textContent='WAIT FOR GREEN';
-  if(matchTimer)clearInterval(matchTimer);
-  matchTimer=setInterval(()=>{if(phase!=='countdown')return;if(Date.now()>=signalAt){phase='green';$('reactionButton').classList.add('ready');$('reactionButton').textContent='TAP NOW!';$('arenaTitle').textContent='GO!';say('');}},80);
+  if(phase==='running'||phase==='submitted')return;
+  $('matchStatus').textContent='LIVE MATCH';$('arenaTitle').textContent='Stop your clock first';$('arenaHint').textContent='Your stopwatch is running. Press STOP to submit your time.';$('play').classList.add('hidden');$('reactionButton').classList.remove('hidden');
+  startAt=new Date(data.created_at).getTime();submitted=false;phase='running';
+  $('reactionButton').className='';$('reactionButton').textContent='STOP';$('stopwatchDisplay').textContent='00:00.000';
+  const tick=()=>{const ms=Math.max(0,Date.now()-startAt);const mins=Math.floor(ms/60000);const secs=Math.floor(ms/1000)%60;const millis=ms%1000;$('stopwatchDisplay').textContent=String(mins).padStart(2,'0')+':'+String(secs).padStart(2,'0')+'.'+String(millis).padStart(3,'0');};
+  tick();if(matchTimer)clearInterval(matchTimer);matchTimer=setInterval(tick,30);
   return;
  }
  if(data.status==='completed'){
@@ -108,22 +108,22 @@ async function loadMatch(){
   const won=data.winner===user.id;
   $('arenaTitle').textContent=data.winner===null?'DRAW':won?'YOU WON!':'YOU LOST';
   $('arenaHint').textContent='Your time: '+(mine??'—')+' ms · Opponent: '+(theirs??'—')+' ms';
-  say('Ratings updated. '+(won?'Great reaction!':data.winner===null?'Even match.':'Try again!'));
+  say('Ratings updated. '+(won?'You stopped first!':data.winner===null?'Tie game.':'Your opponent stopped first.'));
+  $('stopwatchDisplay').textContent=String(Math.floor((mine??0)/60000)).padStart(2,'0')+':'+String(Math.floor((mine??0)/1000)%60).padStart(2,'0')+'.'+String((mine??0)%1000).padStart(3,'0');
   activeMatch=null;await refreshProfile();await leaderboard();return;
  }
 }
 $('reactionButton').onclick=async()=>{
- if(phase==='green'&&!submitted){
-  submitted=true;phase='submitted';
-  const reaction=Math.max(1,Date.now()-signalAt);
-  $('reactionButton').classList.add('done');$('reactionButton').textContent=reaction+' ms';$('arenaTitle').textContent='Time submitted';$('arenaHint').textContent='Waiting for your opponent…';say('Your reaction: '+reaction+' ms');
-  const {data,error}=await supabase.rpc('submit_reaction_time',{p_match_id:activeMatch,p_reaction_ms:reaction});
+ if(phase==='running'&&!submitted){
+  submitted=true;phase='submitted';if(matchTimer)clearInterval(matchTimer);
+  const elapsed=Math.max(1,Math.min(86400000,Date.now()-startAt));
+  $('reactionButton').classList.add('done');$('reactionButton').textContent='STOPPED';$('arenaTitle').textContent='Time submitted';$('arenaHint').textContent='Your time: '+formatTime(elapsed)+'. Waiting for your opponent…';say('Stopwatch stopped at '+formatTime(elapsed));
+  const {data,error}=await supabase.rpc('submit_reaction_time',{p_match_id:activeMatch,p_reaction_ms:elapsed});
   if(error){say(error.message);return}
   if(data?.status==='completed'||data?.status==='draw'){await loadMatch();}
-  return;
  }
- if(phase==='countdown'){say('Too early — wait for green!');}
 };
+function formatTime(ms){const mins=Math.floor(ms/60000);const secs=Math.floor(ms/1000)%60;const millis=ms%1000;return String(mins).padStart(2,'0')+':'+String(secs).padStart(2,'0')+'.'+String(millis).padStart(3,'0');}
 async function boot(){
  const {data}=await supabase.auth.getSession();
  if(data.session)await init(data.session.user);else showAuth();
