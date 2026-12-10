@@ -92,6 +92,7 @@ async function loadMatch(){
  const {data,error}=await supabase.from('matches').select('*').eq('id',activeMatch).single();
  if(error){say('Could not load match. '+error.message);return}
  if(data.status==='active'){
+  if(phase==='countdown'||phase==='green'||phase==='submitted')return;
   $('matchStatus').textContent='LIVE MATCH';$('arenaTitle').textContent='Get ready…';$('arenaHint').textContent='Wait for green. Tap as quickly as you can.';$('play').classList.add('hidden');$('reactionButton').classList.remove('hidden');
   const hash=[...data.id].reduce((a,c)=>((a*31+c.charCodeAt(0))>>>0),7);
   signalAt=new Date(data.created_at).getTime()+3500+(hash%2500);submitted=false;
@@ -113,7 +114,7 @@ async function loadMatch(){
 }
 $('reactionButton').onclick=async()=>{
  if(phase==='green'&&!submitted){
-  submitted=true;phase='submitted';const ms=Math.max(1,Math.round(performance.now()-(performance.timeOrigin+signalAt-Date.now()+performance.now())));
+  submitted=true;phase='submitted';
   const reaction=Math.max(1,Date.now()-signalAt);
   $('reactionButton').classList.add('done');$('reactionButton').textContent=reaction+' ms';$('arenaTitle').textContent='Time submitted';$('arenaHint').textContent='Waiting for your opponent…';say('Your reaction: '+reaction+' ms');
   const {data,error}=await supabase.rpc('submit_reaction_time',{p_match_id:activeMatch,p_reaction_ms:reaction});
