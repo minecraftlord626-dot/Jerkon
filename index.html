@@ -17,11 +17,9 @@ button{border:0;border-radius:12px;padding:12px 17px;background:var(--accent);co
 <body><main>
 <header class="top"><div><div class="brand">Jerk<span>On</span></div><div class="sub">STOPWATCH ARENA · HEAD-TO-HEAD</div></div><div class="row"><span id="userTag" class="pill">Not signed in</span><button id="logout" class="secondary hidden">Log out</button></div></header>
 <section id="authPanel" class="panel auth">
-<h2>Enter the arena</h2><p class="muted">Create an account or sign in to play online.</p>
-<input id="email" class="field" type="email" autocomplete="email" placeholder="Email">
-<input id="password" class="field" type="password" autocomplete="current-password" placeholder="Password (6+ characters)">
-<input id="username" class="field" maxlength="20" placeholder="Username (for new accounts)">
-<div class="row"><button id="signup">Create account</button><button id="login" class="secondary">Sign in</button></div><p id="authMessage" class="muted"></p>
+<h2>Enter the arena</h2><p class="muted">Choose a username and play without an email or password.</p>
+<input id="username" class="field" maxlength="20" autocomplete="username" placeholder="Username (3–20 letters, numbers or _)">
+<button id="enterArena" class="wide">PLAY WITHOUT EMAIL</button><p id="authMessage" class="muted"></p>
 </section>
 <section id="game" class="hidden">
 <div class="grid">
@@ -60,17 +58,17 @@ async function leaderboard(){
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function enter(){
- const email=$('email').value.trim(),password=$('password').value;
- if(!email||password.length<6){$('authMessage').textContent='Enter a valid email and a password with at least 6 characters.';return}
- $('authMessage').textContent='Working…';
- const {data,error}=await supabase.auth.signUp({email,password,options:{data:{username:$('username').value.trim()}}});
+ const username=$('username').value.trim();
+ if(!/^[a-zA-Z0-9_]{3,20}$/.test(username)){$('authMessage').textContent='Use 3–20 letters, numbers or underscores for your username.';return}
+ $('authMessage').textContent='Entering…';
+ const {data,error}=await supabase.auth.signInAnonymously({options:{data:{username}}});
  if(error){$('authMessage').textContent=error.message;return}
- if(data.session){await init(data.session.user)}else{$('authMessage').textContent='Account created. Check your email to confirm, then sign in.';}
+ await init(data.user);
+ const {error:profileError}=await supabase.from('profiles').update({username}).eq('id',data.user.id);
+ if(profileError){say('You are in, but your username could not be saved: '+profileError.message);return}
+ $('newUsername').value=username;$('userTag').textContent=username;await leaderboard();
 }
-async function login(){
- const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
- if(error){$('authMessage').textContent=error.message;return}await init(data.user);
-}
+$('enterArena').onclick=enter;
 async function init(u){user=u;showGame();await refreshProfile();await leaderboard();}
 $('signup').onclick=enter;$('login').onclick=login;
 $('logout').onclick=async()=>{await stopQueue();await supabase.auth.signOut();user=null;activeMatch=null;$('logout').classList.add('hidden');$('userTag').textContent='Not signed in';showAuth('Signed out.');};
