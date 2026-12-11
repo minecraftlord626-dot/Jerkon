@@ -37,7 +37,7 @@ button{border:0;border-radius:12px;padding:12px 17px;background:var(--accent);co
 <h2>Your player card</h2><div class="stats"><div class="stat"><b id="rating">1000</b><small>ELO</small></div><div class="stat"><b id="wins">0</b><small>WINS</small></div><div class="stat"><b id="losses">0</b><small>LOSSES</small></div></div>
 <div style="margin-top:18px"><label class="sub" for="newUsername">DISPLAY NAME</label><div class="row"><input id="newUsername" class="field" maxlength="20" style="flex:1;min-width:0"><button id="saveName" class="secondary">Save</button></div></div>
 </div>
-<div class="panel" style="grid-column:1/-1"><h2>Leaderboard</h2><table class="leaderboard"><tbody id="leaders"><tr><td class="muted">Loading players…</td></tr></tbody></table></div>
+<div class="panel" style="grid-column:1/-1"><h2>Top 10 Players</h2><table class="leaderboard"><thead><tr><td class="muted">RANK</td><td class="muted">PLAYER</td><td class="muted">ELO</td><td class="muted">WINS</td></tr></thead><tbody id="leaders"><tr><td class="muted" colspan="4">Loading players…</td></tr></tbody></table></div>
 </div></section>
 </main>
 <script type="module">
@@ -54,9 +54,9 @@ async function refreshProfile(){
  $('rating').textContent=data.elo;$('wins').textContent=data.wins;$('losses').textContent=data.losses;$('newUsername').value=data.username;$('userTag').textContent=data.username;
 }
 async function leaderboard(){
- const {data,error}=await supabase.from('profiles').select('username,elo,wins').order('elo',{ascending:false}).limit(10);
+ const {data,error}=await supabase.from('profiles').select('username,elo,wins').order('elo',{ascending:false}).order('wins',{ascending:false}).limit(10);
  if(error)return;
- $('leaders').innerHTML=data.length?data.map((p,i)=>'<tr><td><span class="muted">#'+(i+1)+'</span> &nbsp;'+escapeHtml(p.username)+'</td><td>'+p.elo+' ELO</td></tr>').join(''):'<tr><td class="muted">No players yet.</td></tr>';
+ $('leaders').innerHTML=data.length?data.map((p,i)=>'<tr><td>#'+(i+1)+'</td><td>'+escapeHtml(p.username)+'</td><td>'+p.elo+'</td><td>'+p.wins+'</td></tr>').join(''):'<tr><td class="muted" colspan="4">No players yet.</td></tr>';
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function enter(){
